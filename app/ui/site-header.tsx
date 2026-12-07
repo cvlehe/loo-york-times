@@ -43,7 +43,7 @@ export function SiteHeader({ viewer }: { viewer: Viewer }) {
 
       <div className="utility-bar page-width">
         <p>New York City</p>
-        <p>Public restrooms · Public record</p>
+        <p>New York City&apos;s newsroom covering public restrooms</p>
       </div>
 
       <div className="masthead page-width">
@@ -51,7 +51,7 @@ export function SiteHeader({ viewer }: { viewer: Viewer }) {
           <Image alt="" className="brand-mark" height={68} priority src="/loo-york-times-logo-transparent.png" width={68} />
           <span>The Loo York Times</span>
         </Link>
-        <p className="tagline">All the news that&apos;s fit to sit</p>
+        <p className="tagline">Relief, reported.</p>
       </div>
 
       <nav className="desktop-nav" aria-label="Primary navigation">

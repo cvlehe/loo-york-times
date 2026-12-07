@@ -1,252 +1,72 @@
 import type { Metadata } from "next";
-
-import { createClient } from "@/lib/supabase/server";
+import Image from "next/image";
 
 export const metadata: Metadata = {
   title: "City progress",
-  description:
-    "Track The Loo York Times published restroom inventory against New York City's goal of 2,100 public restrooms by 2035.",
+  description: "Track New York City's public bathroom inventory and the 2,120 bathroom target for 2035.",
 };
 
-type ProgressPoint = {
-  count: number;
-  label: string;
-  year: number;
-};
+const strategyUrl = "https://www.nyc.gov/assets/operations/downloads/pdf/LL58_A%20Right%20to%20Go%E2%80%94New%20York%20City%27s%20Public%20Bathroom%20Strategy.pdf";
+const lawUrl = "https://intro.nyc/local-laws/2025-58";
+const chart = { left: 86, right: 734, top: 40, bottom: 340 };
+const x = (year: number) => chart.left + (year - 2025) / 10 * (chart.right - chart.left);
+const y = (count: number) => chart.bottom - count / 2200 * (chart.bottom - chart.top);
 
-const targetPoint: ProgressPoint = {
-  count: 2_100,
-  label: "Proposal target",
-  year: 2035,
-};
-
-const chart = {
-  height: 430,
-  left: 72,
-  right: 736,
-  top: 42,
-  bottom: 360,
-} as const;
-
-function chartX(year: number, firstYear: number, lastYear: number) {
-  return chart.left + ((year - firstYear) / (lastYear - firstYear)) * (chart.right - chart.left);
-}
-
-function chartY(count: number, maxCount: number) {
-  return chart.bottom - (count / maxCount) * (chart.bottom - chart.top);
-}
-
-function formatCount(count: number) {
-  return new Intl.NumberFormat("en-US").format(count);
-}
-
-function inventoryPoints(publicationDates: string[]): ProgressPoint[] {
-  const countByYear = new Map<number, number>();
-
-  for (const publishedAt of publicationDates) {
-    const year = new Date(publishedAt).getUTCFullYear();
-    if (Number.isFinite(year)) countByYear.set(year, (countByYear.get(year) ?? 0) + 1);
-  }
-
-  let cumulativeCount = 0;
-  return [...countByYear.entries()]
-    .sort(([yearA], [yearB]) => yearA - yearB)
-    .map(([year, count]) => {
-      cumulativeCount += count;
-      return { count: cumulativeCount, label: "Published inventory", year };
-    });
-}
-
-export default async function CityProgressPage() {
-  let publicationDates: string[] | null = null;
-
-  try {
-    const supabase = await createClient();
-    const pageSize = 1_000;
-    const records: { published_at: string }[] = [];
-
-    for (let start = 0; ; start += pageSize) {
-      const { data, error } = await supabase
-        .from("restrooms")
-        .select("published_at")
-        .eq("publication_status", "published")
-        .order("published_at")
-        .range(start, start + pageSize - 1);
-
-      if (error) throw error;
-      records.push(...((data ?? []) as { published_at: string }[]));
-      if (!data || data.length < pageSize) break;
-    }
-
-    publicationDates = records.map(({ published_at }) => published_at);
-  } catch {
-    publicationDates = null;
-  }
-
-  const currentYear = new Date().getUTCFullYear();
-  const historicalPoints = publicationDates === null
-    ? []
-    : inventoryPoints(publicationDates);
-  const plottedInventoryPoints = historicalPoints.length > 0
-    ? historicalPoints
-    : [{ count: 0, label: "Published inventory", year: currentYear }];
-  const progressPoints = [...plottedInventoryPoints, targetPoint];
-  const firstYear = Math.min(plottedInventoryPoints[0].year, targetPoint.year - 1);
-  const lastYear = Math.max(targetPoint.year, plottedInventoryPoints.at(-1)!.year);
-  const maxCount = Math.ceil(
-    Math.max(targetPoint.count, plottedInventoryPoints.at(-1)!.count) / 500,
-  ) * 500;
-  const yTicks = Array.from({ length: maxCount / 500 + 1 }, (_, index) => index * 500);
-  const historicalLine = plottedInventoryPoints
-    .map(({ count, year }) => `${chartX(year, firstYear, lastYear)},${chartY(count, maxCount)}`)
-    .join(" ");
-  const latestInventoryPoint = plottedInventoryPoints.at(-1)!;
-  const targetLine = `${chartX(latestInventoryPoint.year, firstYear, lastYear)},${chartY(
-    latestInventoryPoint.count,
-    maxCount,
-  )} ${chartX(targetPoint.year, firstYear, lastYear)},${chartY(targetPoint.count, maxCount)}`;
-
+export default function CityProgressPage() {
   return (
     <main id="main-content" className="site-main progress-page">
       <header className="progress-header">
         <div>
           <p className="kicker">The public record</p>
           <h1>Following the city&apos;s promise</h1>
-          <p className="dek">
-            The Loo York Times published restroom inventory, measured against the
-            proposal&apos;s goal of 2,100 public restrooms by 2035.
-          </p>
+          <p className="dek">Local Law 58 set a goal of at least 2,120 public bathrooms citywide by 2035. Here is what the city has reported so far.</p>
         </div>
-
-        <aside className="progress-goal" aria-label="2035 proposal target">
-          <p className="progress-goal-label">Proposal target</p>
-          <p className="progress-goal-number">2,100</p>
-          <p>public restrooms by 2035</p>
+        <aside className="progress-goal" aria-label="2035 legal target">
+          <p className="progress-goal-label">2035 target</p>
+          <p className="progress-goal-number">2,120</p>
+          <p>public bathrooms citywide, including publicly and privately owned facilities</p>
         </aside>
       </header>
 
-      {publicationDates === null ? (
-        <p className="data-error" role="status">
-          The published restroom inventory is temporarily unavailable. Please try again shortly.
-        </p>
-      ) : (
-        <>
-          <section className="progress-section" aria-labelledby="progress-chart-heading">
-            <div className="progress-section-heading">
-              <div>
-                <p className="kicker">Published inventory</p>
-                <h2 id="progress-chart-heading">The path to 2,100</h2>
-              </div>
-              <div className="progress-legend" aria-label="Chart legend">
-                <span><i className="legend-line legend-history" />Loo York Times inventory</span>
-                <span><i className="legend-line legend-target" />Path to target</span>
-              </div>
-            </div>
+      <section className="progress-section" aria-labelledby="progress-chart-heading">
+        <div className="progress-section-heading">
+          <div><p className="kicker">City-reported inventory</p><h2 id="progress-chart-heading">The count and the goal</h2></div>
+          <div className="progress-legend" aria-label="Chart legend"><span><i className="legend-line legend-history" />Reported count</span><span><i className="legend-line legend-target" />2035 target</span></div>
+        </div>
+        <figure className="progress-figure">
+          <div className="progress-chart-scroll" tabIndex={0} aria-label="Scrollable chart area">
+            <svg className="progress-chart" role="img" viewBox="0 0 800 430" aria-labelledby="progress-chart-title progress-chart-description">
+              <title id="progress-chart-title">City-reported public bathroom count and the 2035 target</title>
+              <desc id="progress-chart-description">Local Law 58 was enacted in May 2025. In October 2026 the city counted 1,100 publicly owned bathrooms, including 998 operational bathrooms. The 2035 goal is 2,120 public bathrooms including privately owned facilities. The goal is not a forecast or an observed count.</desc>
+              {[0, 500, 1000, 1500, 2000].map((tick) => <g key={tick}><line className="chart-grid-line" x1={chart.left} x2={chart.right} y1={y(tick)} y2={y(tick)} /><text className="chart-axis-label" x={chart.left - 14} y={y(tick) + 4} textAnchor="end">{tick.toLocaleString()}</text></g>)}
+              <line className="chart-axis" x1={chart.left} x2={chart.left} y1={chart.top} y2={chart.bottom} />
+              <line className="chart-axis" x1={chart.left} x2={chart.right} y1={chart.bottom} y2={chart.bottom} />
+              <line className="chart-grid-line" x1={x(2025.35)} x2={x(2025.35)} y1={chart.top} y2={chart.bottom} />
+              <text className="chart-year" x={x(2025.35)} y={chart.bottom + 25} textAnchor="middle">May 2025</text>
+              <text className="chart-target-label" x={x(2025.35)} y={chart.top + 20} textAnchor="start">Law enacted</text>
+              <circle className="chart-point" cx={x(2026.8)} cy={y(1100)} r="7" />
+              <text className="chart-value" x={x(2026.8)} y={y(1100) - 20} textAnchor="middle">1,100 publicly owned</text>
+              <text className="chart-year" x={x(2026.8)} y={chart.bottom + 25} textAnchor="middle">Oct 2026</text>
+              <line className="chart-target-line" x1={x(2035)} x2={x(2035)} y1={y(2120)} y2={chart.bottom} />
+              <circle className="chart-point chart-point-target" cx={x(2035)} cy={y(2120)} r="8" />
+              <text className="chart-value chart-target-value" x={x(2035)} y={y(2120) - 20} textAnchor="end">2,120 target</text>
+              <text className="chart-year" x={x(2035)} y={chart.bottom + 25} textAnchor="middle">2035</text>
+              <text className="chart-y-title" transform="rotate(-90 18 190)" x="18" y="190" textAnchor="middle">Bathrooms</text>
+            </svg>
+          </div>
+          <figcaption>The October 2026 count covers publicly owned bathrooms. The legal target covers all public bathrooms, including privately owned facilities. These are different scopes; no count is available here for the date the law was enacted. Sources: <a href={strategyUrl}>A Right to Go, October 2026</a> and <a href={lawUrl}>Local Law 58 of 2025</a>.</figcaption>
+        </figure>
+      </section>
 
-            <figure className="progress-figure">
-              <div className="progress-chart-scroll" tabIndex={0} aria-label="Scrollable chart area">
-                <svg
-                  className="progress-chart"
-                  role="img"
-                  viewBox={`0 0 800 ${chart.height}`}
-                  aria-labelledby="progress-chart-title progress-chart-description"
-                >
-                  <title id="progress-chart-title">
-                    Published restroom inventory and the 2035 target
-                  </title>
-                  <desc id="progress-chart-description">
-                    The Loo York Times inventory contains {formatCount(latestInventoryPoint.count)}
-                    {" published "}{latestInventoryPoint.count === 1 ? "listing" : "listings"} through {latestInventoryPoint.year}.
-                    A dashed line continues to the proposal target of 2,100 in 2035.
-                    The same values appear in the table below.
-                  </desc>
+      <section className="progress-table-section" aria-labelledby="progress-table-heading">
+        <div><p className="kicker">What the figures mean</p><h2 id="progress-table-heading">Reported numbers</h2><p>Operational status does not mean a bathroom is open at every hour or in every season.</p></div>
+        <div className="progress-table-wrap"><table className="progress-table"><caption>City-reported inventory and legal target</caption><thead><tr><th scope="col">Date</th><th scope="col">Bathrooms</th><th scope="col">Measure</th></tr></thead><tbody><tr><th scope="row">May 2025</th><td>—</td><td>Law enacted; no baseline count plotted</td></tr><tr><th scope="row">Oct 2026</th><td>1,100</td><td>Publicly owned inventory</td></tr><tr><th scope="row">Oct 2026</th><td>998</td><td>Operational within that inventory, including seasonal facilities during their operating season</td></tr><tr><th scope="row">2035</th><td>2,120</td><td>Legal target for all public bathrooms</td></tr></tbody></table></div>
+      </section>
 
-                  {yTicks.map((tick) => {
-                    const y = chartY(tick, maxCount);
-                    return (
-                      <g key={tick}>
-                        <line className="chart-grid-line" x1={chart.left} x2={chart.right} y1={y} y2={y} />
-                        <text className="chart-axis-label" x={chart.left - 14} y={y + 4} textAnchor="end">
-                          {formatCount(tick)}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  <line className="chart-axis" x1={chart.left} x2={chart.left} y1={chart.top} y2={chart.bottom} />
-                  <line className="chart-axis" x1={chart.left} x2={chart.right} y1={chart.bottom} y2={chart.bottom} />
-
-                  <polyline className="chart-history-line" points={historicalLine} />
-                  <polyline className="chart-target-line" points={targetLine} />
-
-                  {progressPoints.map((point) => {
-                    const x = chartX(point.year, firstYear, lastYear);
-                    const y = chartY(point.count, maxCount);
-                    const isTarget = point === targetPoint;
-                    return (
-                      <g key={`${point.label}-${point.year}`}>
-                        <circle className={isTarget ? "chart-point chart-point-target" : "chart-point"} cx={x} cy={y} r={isTarget ? 8 : 6} />
-                        <text className={isTarget ? "chart-value chart-target-value" : "chart-value"} x={x} y={y - 17} textAnchor={isTarget ? "end" : "middle"}>
-                          {formatCount(point.count)}
-                        </text>
-                        <text className="chart-year" x={x} y={chart.bottom + 30} textAnchor="middle">
-                          {point.year}
-                        </text>
-                        {isTarget ? (
-                          <text className="chart-target-label" x={x} y={y + 27} textAnchor="end">
-                            proposal target
-                          </text>
-                        ) : null}
-                      </g>
-                    );
-                  })}
-
-                  <text className="chart-y-title" transform="rotate(-90 18 201)" x={18} y={201} textAnchor="middle">
-                    Published listings
-                  </text>
-                </svg>
-              </div>
-              <figcaption>
-                Solid line: cumulative listings in The Loo York Times inventory by publication year.
-                Dashed line: the distance from the current inventory to the proposal&apos;s 2035 target.
-              </figcaption>
-            </figure>
-          </section>
-
-          <section className="progress-table-section" aria-labelledby="progress-table-heading">
-            <div>
-              <p className="kicker">Text equivalent</p>
-              <h2 id="progress-table-heading">Chart data</h2>
-              <p>
-                This table repeats every value shown in the chart for readers who
-                prefer a text view.
-              </p>
-            </div>
-
-            <div className="progress-table-wrap">
-              <table className="progress-table">
-                <caption>Published restroom inventory and proposal target</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Year</th>
-                    <th scope="col">Restrooms</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {progressPoints.map((point) => (
-                    <tr key={`${point.label}-${point.year}`}>
-                      <th scope="row">{point.year}</th>
-                      <td>{formatCount(point.count)}</td>
-                      <td>{point.label}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
+      <section className="progress-pipeline" aria-labelledby="pipeline-heading">
+        <div><p className="kicker">Projects underway</p><h2 id="pipeline-heading">What the funded pipeline adds</h2><p>The city projects <strong>46 net new bathrooms by 2030</strong>: 41 new Parks bathrooms and five automatic public toilets. That would bring its publicly accessible count to about <strong>1,146, or approximately 1,150</strong>. These are projected additions, not completed bathrooms or a forecast that the 2035 goal will be met.</p><p><a className="text-link" href={strategyUrl}>Read the city strategy and project table</a></p></div>
+        <Image className="pipeline-pigeon" src="/loo-york-times-logo-transparent.png" alt="The Loo York Times pigeon reading on a toilet" width={180} height={180} />
+      </section>
     </main>
   );
 }

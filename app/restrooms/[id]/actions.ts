@@ -8,6 +8,35 @@ export type ReviewFormState = {
   message: string;
   status: "idle" | "error" | "success";
 };
+export type VisitReportState = ReviewFormState;
+
+export async function saveVisitReport(restroomId: string, _previousState: VisitReportState, formData: FormData): Promise<VisitReportState> {
+  if (!uuidPattern.test(restroomId)) return { status: "error", message: "This restroom listing is not valid." };
+  const fields = {
+    open_status: formData.get("open_status"),
+    usable_status: formData.get("usable_status"),
+    accessibility_status: formData.get("accessibility_status"),
+    changing_table_status: formData.get("changing_table_status"),
+  };
+  if (!["yes", "no", "unknown"].includes(String(fields.open_status)) ||
+      !["yes", "no", "unknown"].includes(String(fields.usable_status)) ||
+      !["accessible", "partly", "not_accessible", "unknown"].includes(String(fields.accessibility_status)) ||
+      !["yes", "no", "unknown"].includes(String(fields.changing_table_status)) ||
+      Object.values(fields).every((value) => value === "unknown")) {
+    return { status: "error", message: "Choose at least one thing you observed." };
+  }
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const contributorId = claimsData?.claims?.sub;
+  if (!contributorId) return { status: "error", message: "Sign in again to submit a visit report." };
+  const { data: restroom } = await supabase.from("restrooms").select("id").eq("id", restroomId).eq("publication_status", "published").maybeSingle();
+  if (!restroom) return { status: "error", message: "This published restroom could not be found." };
+  const { error } = await supabase.from("visit_reports").insert({ ...fields, contributor_id: contributorId, restroom_id: restroomId });
+  if (error?.code === "23505") return { status: "error", message: "You already reported on this restroom today. You can report again tomorrow." };
+  if (error) return { status: "error", message: "Your report could not be saved. Please try again." };
+  revalidatePath(`/restrooms/${restroomId}`);
+  return { status: "success", message: "Your visit report was saved." };
+}
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

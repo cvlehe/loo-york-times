@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ReviewForm } from "@/app/ui/review-form";
+import { VisitReportForm } from "@/app/ui/visit-report-form";
 import { createClient } from "@/lib/supabase/server";
 
 type Review = {
@@ -9,6 +10,14 @@ type Review = {
   rating: number;
   comment: string | null;
   updated_at: string;
+};
+type VisitReport = {
+  id: string;
+  observed_at: string;
+  open_status: string;
+  usable_status: string;
+  accessibility_status: string;
+  changing_table_status: string;
 };
 
 type RestroomDetail = {
@@ -55,6 +64,14 @@ function formatReviewDate(value: string) {
   }).format(new Date(value));
 }
 
+function formatReportDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "America/New_York",
+  }).format(new Date(value));
+}
+
 function Stars({ rating }: { rating: number }) {
   return (
     <span className="stars" role="img" aria-label={`${rating} out of 5 stars`}>
@@ -81,6 +98,8 @@ export default async function RestroomDetailPage({ params }: PageProps<"/restroo
   let contributorId: string | null = null;
   let editableReview: EditableReview | null = null;
   let reviewEditorError = false;
+  let visitReports: VisitReport[] = [];
+  let reportsAvailable = true;
   let supabase: Awaited<ReturnType<typeof createClient>> | null = null;
 
   try {
@@ -132,6 +151,14 @@ export default async function RestroomDetailPage({ params }: PageProps<"/restroo
   }
 
   if (supabase) {
+    const { data: reports, error: reportsError } = await supabase
+      .from("visit_reports")
+      .select("id, observed_at, open_status, usable_status, accessibility_status, changing_table_status")
+      .eq("restroom_id", restroom.id)
+      .order("observed_at", { ascending: false })
+      .limit(10);
+    reportsAvailable = !reportsError;
+    visitReports = (reports ?? []) as VisitReport[];
     const { data: claimsData } = await supabase.auth.getClaims();
     contributorId = claimsData?.claims?.sub ?? null;
 
@@ -205,6 +232,21 @@ export default async function RestroomDetailPage({ params }: PageProps<"/restroo
       </div>
 
       <div className="detail-grid">
+        <section className="detail-section visit-reports-section" aria-labelledby="visit-reports-heading">
+          <p className="kicker">Recent observations</p>
+          <h2 id="visit-reports-heading">Visit reports</h2>
+          <p className="review-form-note">Reader reports describe a visit, not verified current conditions. Hours and facilities may have changed.</p>
+          {reportsAvailable ? contributorId ? <VisitReportForm restroomId={restroom.id} /> : <p><Link className="text-link" href={`/login?next=${encodeURIComponent(`/restrooms/${restroom.id}#visit-reports-heading`)}`}>Sign in to report a visit</Link></p> : <p>Visit reports are temporarily unavailable.</p>}
+          {visitReports.length ? <ol className="visit-report-list">{visitReports.map((report) => {
+            const observations = [
+              report.open_status !== "unknown" ? `Open: ${report.open_status === "yes" ? "yes" : "no"}` : null,
+              report.usable_status !== "unknown" ? `Usable: ${report.usable_status === "yes" ? "yes" : "out of order"}` : null,
+              report.accessibility_status !== "unknown" ? `Accessibility: ${report.accessibility_status.replaceAll("_", " ")}` : null,
+              report.changing_table_status !== "unknown" ? `Changing table: ${report.changing_table_status}` : null,
+            ].filter(Boolean);
+            return <li key={report.id}><time dateTime={report.observed_at}>Reported {formatReportDate(report.observed_at)}</time><p>{observations.join(" · ")}</p></li>;
+          })}</ol> : <p>No visit reports yet.</p>}
+        </section>
         <section className="detail-section" aria-labelledby="visit-heading">
           <p className="kicker">Plan your visit</p>
           <h2 id="visit-heading">Hours and facilities</h2>

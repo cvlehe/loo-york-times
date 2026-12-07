@@ -25,6 +25,10 @@ before running `db push` against the existing project.
   duplicate occurrence, normalized data, outcome, and any resulting listing.
 - `reviews` stores one current 1-5-star review per contributor and restroom.
   Editing the row changes the review without increasing the count.
+- `visit_reports` stores dated reader observations about opening, usability,
+  accessibility, and changing tables separately from ratings and source facts.
+  Its migration is `20261203090000_add_visit_reports.sql`; apply it before
+  enabling visit reports in a deployed environment.
 - `submissions` stores a contributor proposal independently of any listing. An
   approved submission links to exactly one resulting listing; a rejected
   duplicate may link to an existing listing.

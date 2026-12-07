@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { accessibilityCategory, hasChangingStation, isOpenAt, type AccessibilityCategory } from "@/lib/restroom-filters";
+import { distanceMiles, inZipArea, type Coordinates, type ZipArea } from "@/lib/map-geometry";
 
 export type PublicRestroom = {
   id: string;
@@ -56,7 +57,7 @@ function findMatches(restrooms: PublicRestroom[], query: string) {
 function locationMessage(locationState: LocationState) {
   switch (locationState) {
     case "located":
-      return "Your approximate location is shown on the map.";
+      return "Your approximate location is shown on the map. Listings are sorted nearest first.";
     case "denied":
       return "Location permission was denied. You can still browse or search every listing.";
     case "timed-out":
@@ -99,23 +100,32 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
   const popupRef = useRef<import("maplibre-gl").Popup | null>(null);
   const popupRestroomIdRef = useRef<string | null>(null);
   const userMarkerRef = useRef<import("maplibre-gl").Marker | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(restrooms[0]?.id ?? null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [mapState, setMapState] = useState<"loading" | "ready" | "error">("loading");
   const [locationState, setLocationState] = useState<LocationState>("idle");
   const [query, setQuery] = useState("");
+  const [zipArea, setZipArea] = useState<ZipArea | null>(null);
+  const [zipMessage, setZipMessage] = useState("");
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
   const [openOnly, setOpenOnly] = useState(false);
   const [accessibility, setAccessibility] = useState<AccessibilityCategory | "any">("any");
   const [changingOnly, setChangingOnly] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
 
-  const matchingRestrooms = useMemo(() => findMatches(restrooms, query).filter((restroom) =>
+  const zipQuery = /^\d{5}$/.test(query.trim());
+  const matchingRestrooms = useMemo(() => (zipQuery
+    ? zipArea ? restrooms.filter((restroom) => inZipArea(restroom, zipArea)) : []
+    : findMatches(restrooms, query)).filter((restroom) =>
     (!openOnly || (now !== null && isOpenAt(restroom, now))) &&
     (accessibility === "any" || accessibilityCategory(restroom.source_accessibility) === accessibility) &&
     (!changingOnly || hasChangingStation(restroom.changing_station_notes)),
-  ), [accessibility, changingOnly, now, openOnly, query, restrooms]);
+  ), [accessibility, changingOnly, now, openOnly, query, restrooms, zipArea, zipQuery]);
   const selectedId = matchingRestrooms.some((restroom) => restroom.id === activeId)
     ? activeId
-    : matchingRestrooms[0]?.id ?? null;
+    : null;
+  const orderedRestrooms = useMemo(() => userLocation
+    ? [...matchingRestrooms].sort((a, b) => distanceMiles(userLocation, [a.longitude, a.latitude]) - distanceMiles(userLocation, [b.longitude, b.latitude]))
+    : matchingRestrooms, [matchingRestrooms, userLocation]);
   const filtersActive = openOnly || accessibility !== "any" || changingOnly;
 
   const previousSearch = useRef("");
@@ -148,6 +158,42 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, [openOnly]);
+
+  useEffect(() => {
+    if (!zipQuery) return;
+    const key = process.env.NEXT_PUBLIC_MAPTILER_KEY;
+    if (!key) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(query.trim())}.json?key=${key}&country=us&types=postal_code&bbox=${newYorkBounds[0][0]},${newYorkBounds[0][1]},${newYorkBounds[1][0]},${newYorkBounds[1][1]}&limit=1`;
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error("ZIP lookup failed");
+        const data = await response.json();
+        const feature = data.features?.[0];
+        if (!feature || !Array.isArray(feature.bbox) || feature.bbox.length !== 4) {
+          setZipMessage("ZIP code not found. Try another New York City ZIP code.");
+          return;
+        }
+        let area = feature as ZipArea;
+        if (feature.id && feature.geometry?.type !== "Polygon" && feature.geometry?.type !== "MultiPolygon") {
+          const detailResponse = await fetch(`https://api.maptiler.com/geocoding/${encodeURIComponent(feature.id)}.json?key=${key}`, { signal: controller.signal });
+          if (detailResponse.ok) {
+            const detail = await detailResponse.json();
+            area = { bbox: feature.bbox, geometry: detail.features?.[0]?.geometry };
+          }
+        }
+        if (controller.signal.aborted) return;
+        setZipArea(area);
+        setZipMessage(area.geometry?.type === "Polygon" || area.geometry?.type === "MultiPolygon"
+          ? `Showing restrooms in ZIP code ${query.trim()}.`
+          : `Showing restrooms near ZIP code ${query.trim()}; area boundaries are approximate.`);
+      } catch {
+        if (!controller.signal.aborted) setZipMessage("ZIP lookup is unavailable. Try a neighborhood or address.");
+      }
+    }, 250);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [query, zipQuery]);
 
   useEffect(() => {
     const element = mapElement.current;
@@ -221,12 +267,6 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
     }
   }, [mapState, matchingRestrooms, selectedId]);
 
-  useEffect(() => {
-    const activeRestroom = restrooms.find((restroom) => restroom.id === selectedId);
-    if (!activeRestroom) return;
-    mapRef.current?.flyTo({ center: [activeRestroom.longitude, activeRestroom.latitude], zoom: Math.max(mapRef.current.getZoom(), 14), essential: true });
-  }, [restrooms, selectedId]);
-
   function selectRestroom(restroom: PublicRestroom, scrollListItem = false) {
     trackEvent("restroom_selected", { source: scrollListItem ? "map" : "list" });
     setActiveId(restroom.id);
@@ -262,6 +302,10 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
 
   function updateQuery(nextQuery: string) {
     setQuery(nextQuery);
+    setZipArea(null);
+    setZipMessage(/^\d{5}$/.test(nextQuery.trim())
+      ? process.env.NEXT_PUBLIC_MAPTILER_KEY ? "Looking up ZIP code…" : "ZIP lookup is unavailable. Try a neighborhood or address."
+      : "");
   }
 
   function locateUser() {
@@ -284,6 +328,10 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
         markerElement.setAttribute("aria-label", "Your approximate location");
         userMarkerRef.current = new maplibregl.Marker({ element: markerElement })
           .setLngLat([coords.longitude, coords.latitude]).addTo(mapRef.current);
+        setActiveId(null);
+        popupRef.current?.remove();
+        popupRestroomIdRef.current = null;
+        setUserLocation([coords.longitude, coords.latitude]);
         mapRef.current.flyTo({ center: [coords.longitude, coords.latitude], zoom: 14, essential: true });
         setLocationState("located");
       } catch {
@@ -299,15 +347,17 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
   const listHeading = query.trim() || filtersActive
     ? `${matchingRestrooms.length} ${matchingRestrooms.length === 1 ? "match" : "matches"}`
     : `${restrooms.length} published ${restrooms.length === 1 ? "listing" : "listings"}`;
+  const zipSearching = zipQuery && zipMessage === "Looking up ZIP code…";
 
   return (
     <div className="map-workspace">
       <div className="map-toolbar">
-        <label htmlFor="restroom-search">Search by your location or an address, neighborhood, or borough</label>
+        <label htmlFor="restroom-search">Search by ZIP code, address, neighborhood, or borough</label>
         <div className="search-controls">
-          <input id="restroom-search" onChange={(event) => updateQuery(event.target.value)} placeholder="Try an address, Astoria, or Queens" type="search" value={query} />
+          <input id="restroom-search" onChange={(event) => updateQuery(event.target.value)} placeholder="Try 11211, Astoria, or Queens" type="search" value={query} />
           {query ? <button className="clear-search" onClick={() => updateQuery("")} type="button">Clear</button> : null}
         </div>
+        {zipQuery ? <p className="map-filter-note" role="status">{zipMessage}</p> : null}
         <fieldset className="map-filters">
           <legend>Filter restrooms</legend>
           <div className="map-filter-controls">
@@ -317,7 +367,6 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
                 <option value="any">Any</option>
                 <option value="fully">Fully accessible</option>
                 <option value="partially">Partially accessible</option>
-                <option value="not">Not accessible</option>
               </select>
             </label>
             <label className="map-filter-check"><input checked={changingOnly} onChange={(event) => setChangingOnly(event.target.checked)} type="checkbox" />Changing stations</label>
@@ -339,10 +388,11 @@ export function RestroomMap({ restrooms }: RestroomMapProps) {
         <p className="map-attribution"><a href="https://www.maptiler.com/" rel="noreferrer" target="_blank">© MapTiler</a>{" · "}<a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">© OpenStreetMap contributors</a></p>
       </div>
       <section aria-labelledby="listing-heading" className="listing-panel">
-        <div className="listing-header"><div><p className="brief-label">List view</p><h3 aria-live="polite" id="listing-heading">{listHeading}</h3></div><span>Map-linked</span></div>
+        <div className="listing-header"><div><p className="brief-label">List view</p><h3 aria-live="polite" id="listing-heading">{zipSearching ? "Searching ZIP code…" : listHeading}</h3></div><span>{userLocation ? "Nearest first" : "Map-linked"}</span></div>
         {restrooms.length === 0 ? <div className="listing-empty"><span className="listing-number" aria-hidden="true">00</span><div><h4>No published listings yet</h4><p>Locations appear here after editorial review confirms they meet the project’s eligibility standard.</p></div></div>
+          : zipSearching ? <div className="listing-empty"><div><p>Looking up the ZIP area…</p></div></div>
           : matchingRestrooms.length === 0 ? <div className="listing-empty"><span className="listing-number" aria-hidden="true">00</span><div><h4>No matching listings</h4><p>Try another search or change the filters to browse more published locations.</p></div></div>
-            : <ul className="restroom-list">{matchingRestrooms.map((restroom, index) => <li id={`restroom-${restroom.id}`} key={restroom.id}><div className="listing-row"><button aria-pressed={selectedId === restroom.id} className={selectedId === restroom.id ? "restroom-listing restroom-listing-active" : "restroom-listing"} onClick={() => selectRestroom(restroom)} type="button"><span className="listing-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><span><strong>{restroom.name}</strong><small>{restroom.address_text ?? locationLabel(restroom)}</small>{restroom.address_text ? <small>{locationLabel(restroom)}</small> : null}</span></button><div className="listing-actions"><Link aria-label={`View details for ${restroom.name}`} href={`/restrooms/${restroom.id}`}>Details</Link><a aria-label={`Get directions to ${restroom.name} in Google Maps (opens in a new tab)`} href={directionsUrl(restroom)} rel="noreferrer" target="_blank">Directions <span aria-hidden="true">↗</span></a></div></div></li>)}</ul>}
+            : <ul className="restroom-list">{orderedRestrooms.map((restroom, index) => <li id={`restroom-${restroom.id}`} key={restroom.id}><div className="listing-row"><button aria-pressed={selectedId === restroom.id} className={selectedId === restroom.id ? "restroom-listing restroom-listing-active" : "restroom-listing"} onClick={() => selectRestroom(restroom)} type="button"><span className="listing-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><span><strong>{restroom.name}</strong><small>{restroom.address_text ?? locationLabel(restroom)}</small>{restroom.address_text ? <small>{locationLabel(restroom)}</small> : null}{userLocation ? <small>{distanceMiles(userLocation, [restroom.longitude, restroom.latitude]).toFixed(1)} miles away</small> : null}</span></button><div className="listing-actions"><Link aria-label={`View details for ${restroom.name}`} href={`/restrooms/${restroom.id}`}>Details</Link><a aria-label={`Get directions to ${restroom.name} in Google Maps (opens in a new tab)`} href={directionsUrl(restroom)} rel="noreferrer" target="_blank">Directions <span aria-hidden="true">↗</span></a></div></div></li>)}</ul>}
       </section>
     </div>
   );

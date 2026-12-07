@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 import { RestroomMap, type PublicRestroom } from "@/app/ui/restroom-map";
 import { createClient } from "@/lib/supabase/server";
@@ -48,24 +49,27 @@ export default async function Home() {
   return (
     <main id="main-content" className="site-main">
       <section aria-labelledby="home-heading">
-        <div className="hero-copy">
-          <p className="kicker">A public-service guide to New York City</p>
-          <h1 id="home-heading">
-            When nature calls,<br />know where to go.
-          </h1>
-          <p className="dek">
-            A clearer way to find eligible public restrooms across the five
-            boroughs - with practical details and reporting that holds the city
-            to account.
-          </p>
-          <div className="hero-actions">
-            <Link className="button-link hero-submit-button" href="/submissions/new">
-              Submit a restroom <span aria-hidden="true">→</span>
-            </Link>
-            <Link className="button-link hero-map-button" href="#restroom-map">
-              View map <span aria-hidden="true">↓</span>
-            </Link>
+        <div className="hero-layout">
+          <div className="hero-copy">
+            <p className="kicker">A public-service guide to New York City</p>
+            <h1 id="home-heading">
+              When nature calls,<br />know where to go.
+            </h1>
+            <p className="dek">
+              A clearer way to find eligible public restrooms across the five
+              boroughs - with practical details and reporting that holds the city
+              to account.
+            </p>
+            <div className="hero-actions">
+              <Link className="button-link hero-submit-button" href="/submissions/new">
+                Submit a restroom
+              </Link>
+              <Link className="button-link hero-map-button" href="#restroom-map">
+                View map <span aria-hidden="true">↓</span>
+              </Link>
+            </div>
           </div>
+          <Image className="hero-pigeon" src="/loo-york-times-logo-transparent.png" alt="The Loo York Times pigeon reading on a toilet" width={300} height={300} priority />
         </div>
       </section>
 
