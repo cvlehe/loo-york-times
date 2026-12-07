@@ -48,7 +48,7 @@ export function setGoogleConsent(granted: boolean) {
 export function initializeGoogleAnalytics() {
   if (!hasGoogleAnalytics || typeof window === "undefined" || !googleConsent() || window.looGoogleAnalyticsInitialized) return;
   window.dataLayer = window.dataLayer || [];
-  window.gtag = function () { window.dataLayer!.push(arguments); };
+  window.gtag = function (...args: unknown[]) { window.dataLayer!.push(args); };
   window.gtag("consent", "default", {
     analytics_storage: "granted", ad_storage: "denied",
     ad_user_data: "denied", ad_personalization: "denied",
