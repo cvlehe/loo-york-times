@@ -37,3 +37,9 @@ with check (contributor_id = auth.uid() and exists (
 create policy visit_reports_admin_delete
 on public.visit_reports for delete to authenticated
 using (public.is_admin());
+
+grant select (id, restroom_id, open_status, usable_status, accessibility_status, changing_table_status, observed_at)
+on public.visit_reports to anon, authenticated;
+grant insert (restroom_id, contributor_id, open_status, usable_status, accessibility_status, changing_table_status)
+on public.visit_reports to authenticated;
+grant delete on public.visit_reports to authenticated;

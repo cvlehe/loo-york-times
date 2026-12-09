@@ -89,9 +89,13 @@ function DetailFact({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default async function RestroomDetailPage({ params }: PageProps<"/restrooms/[id]">) {
+export default async function RestroomDetailPage({ params, searchParams }: PageProps<"/restrooms/[id]">) {
   const { id } = await params;
   if (!uuidPattern.test(id)) notFound();
+  const requestedReportPage = Number((await searchParams).reportsPage);
+  const reportPage = Number.isSafeInteger(requestedReportPage) && requestedReportPage > 0 && requestedReportPage <= Math.floor(Number.MAX_SAFE_INTEGER / 10)
+    ? requestedReportPage : 1;
+  const reportsPerPage = 10;
 
   let restroom: RestroomDetail | null = null;
   let loadError = false;
@@ -99,6 +103,7 @@ export default async function RestroomDetailPage({ params }: PageProps<"/restroo
   let editableReview: EditableReview | null = null;
   let reviewEditorError = false;
   let visitReports: VisitReport[] = [];
+  let hasOlderReports = false;
   let reportsAvailable = true;
   let supabase: Awaited<ReturnType<typeof createClient>> | null = null;
 
@@ -156,9 +161,11 @@ export default async function RestroomDetailPage({ params }: PageProps<"/restroo
       .select("id, observed_at, open_status, usable_status, accessibility_status, changing_table_status")
       .eq("restroom_id", restroom.id)
       .order("observed_at", { ascending: false })
-      .limit(10);
+      .order("id", { ascending: false })
+      .range((reportPage - 1) * reportsPerPage, reportPage * reportsPerPage);
     reportsAvailable = !reportsError;
-    visitReports = (reports ?? []) as VisitReport[];
+    hasOlderReports = (reports?.length ?? 0) > reportsPerPage;
+    visitReports = (reports ?? []).slice(0, reportsPerPage) as VisitReport[];
     const { data: claimsData } = await supabase.auth.getClaims();
     contributorId = claimsData?.claims?.sub ?? null;
 
@@ -245,7 +252,11 @@ export default async function RestroomDetailPage({ params }: PageProps<"/restroo
               report.changing_table_status !== "unknown" ? `Changing table: ${report.changing_table_status}` : null,
             ].filter(Boolean);
             return <li key={report.id}><time dateTime={report.observed_at}>Reported {formatReportDate(report.observed_at)}</time><p>{observations.join(" · ")}</p></li>;
-          })}</ol> : <p>No visit reports yet.</p>}
+          })}</ol> : <p>{reportPage === 1 ? "No visit reports yet." : "No older visit reports on this page."}</p>}
+          {reportsAvailable && (reportPage > 1 || hasOlderReports) ? <nav className="visit-report-pagination" aria-label="Visit report pages">
+            {reportPage > 1 ? <Link className="text-link" href={`/restrooms/${id}${reportPage === 2 ? "" : `?reportsPage=${reportPage - 1}`}#visit-reports-heading`}>Newer reports</Link> : null}
+            {hasOlderReports ? <Link className="text-link" href={`/restrooms/${id}?reportsPage=${reportPage + 1}#visit-reports-heading`}>Show older reports</Link> : null}
+          </nav> : null}
         </section>
         <section className="detail-section" aria-labelledby="visit-heading">
           <p className="kicker">Plan your visit</p>

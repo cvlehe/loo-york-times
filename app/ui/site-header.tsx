@@ -51,7 +51,7 @@ export function SiteHeader({ viewer }: { viewer: Viewer }) {
           <Image alt="" className="brand-mark" height={68} priority src="/loo-york-times-logo-transparent.png" width={68} />
           <span>The Loo York Times</span>
         </Link>
-        <p className="tagline">Relief, reported.</p>
+        <p className="tagline">Flushing out the facts.</p>
       </div>
 
       <nav className="desktop-nav" aria-label="Primary navigation">

@@ -69,7 +69,7 @@ export default async function Home() {
               </Link>
             </div>
           </div>
-          <Image className="hero-pigeon" src="/loo-york-times-logo-transparent.png" alt="The Loo York Times pigeon reading on a toilet" width={300} height={300} priority />
+          <Image className="hero-pigeon" src="/pigeon-hero-circle-free.png" alt="The Loo York Times pigeon reading on a toilet" width={1254} height={1254} priority />
         </div>
       </section>
 

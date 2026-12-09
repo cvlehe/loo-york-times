@@ -254,7 +254,7 @@ button, input, textarea { font: inherit; }
 }
 
 .hero-actions { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; }
-.hero-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7rem, 13rem); align-items: center; gap: 1rem; }
+.hero-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem); align-items: center; gap: 1rem; }
 .hero-pigeon { display: block; width: 100%; height: auto; }
 .visit-reports-section { grid-column: 1 / -1; }
 .visit-report-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1rem; margin-block: 1.5rem; }
@@ -270,9 +270,10 @@ button, input, textarea { font: inherit; }
 .visit-report-list li { padding-block: 0.65rem; border-bottom: 1px solid var(--rule); }
 .visit-report-list time { color: var(--muted); font-size: 0.8rem; }
 .visit-report-list p { margin: 0.3rem 0 0; }
+.visit-report-pagination { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin-top: 1rem; }
 @media (max-width: 600px) {
-  .hero-layout { grid-template-columns: minmax(0, 1fr) 5.5rem; align-items: start; gap: 0.5rem; }
-  .hero-pigeon { margin-top: 1rem; }
+  .hero-layout { grid-template-columns: 1fr; gap: 0.25rem; }
+  .hero-pigeon { width: min(65%, 13rem); margin: 0 auto; }
 }
 
 .button-link.hero-submit-button {
@@ -922,10 +923,26 @@ button, input, textarea { font: inherit; }
 .progress-legend span { display: inline-flex; align-items: center; gap: 0.45rem; }
 .legend-line { width: 2rem; border-top: 3px solid var(--teal-dark); }
 .legend-target { border-top-color: #a85d00; border-top-style: dashed; }
+.legend-dot { width: 0.8rem; height: 0.8rem; border: 2px solid #a85d00; border-radius: 50%; }
 .progress-figure { margin: 0; }
 .progress-chart-scroll { overflow-x: auto; border-bottom: 1px solid #aaa99f; background: #fdfbf6; }
 .progress-chart-scroll:focus-visible { outline-offset: -3px; }
 .progress-chart { display: block; width: 100%; min-width: 42rem; height: auto; }
+.progress-chart-stage { position: relative; min-width: 47rem; }
+.progress-chart-stage .progress-chart { min-width: 0; }
+.progress-point { position: absolute; z-index: 1; display: grid; width: 2.75rem; height: 2.75rem; place-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; transform: translate(-50%, -50%); }
+.progress-point:focus-visible { outline-offset: 2px; }
+.progress-point img { width: 100%; height: 100%; object-fit: contain; }
+.progress-point-active { z-index: 2; width: 5.5rem; height: 5.5rem; }
+.progress-point-target:not(.progress-point-active) { width: 5rem; height: 5rem; }
+.progress-point-dot { width: 1.1rem; height: 1.1rem; border: 4px solid var(--teal-dark); border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 3px #fdfbf6; }
+.progress-point-law .progress-point-dot { border-color: var(--ink); border-radius: 2px; transform: rotate(45deg); }
+.progress-point-publicly-owned .progress-point-dot { border-color: #a85d00; }
+.progress-point-details { position: absolute; z-index: 3; width: 17rem; max-height: 21rem; overflow-y: auto; padding: 0.7rem 0.9rem; border: 2px solid var(--rule); background: #fdfbf6; box-shadow: 0 0.35rem 1rem #14181733; font-size: 0.75rem; }
+.progress-point-details h3 { margin: 0.1rem 0 0.35rem; font-family: var(--serif); font-size: 1.15rem; }
+.progress-point-details p { margin: 0.25rem 0; line-height: 1.35; }
+.progress-point-total strong { color: var(--teal-dark); font-family: var(--serif); font-size: 1.5rem; }
+.progress-point-dismiss { margin-top: 0.35rem; padding: 0.35rem 0.55rem; border: 1px solid var(--rule); background: transparent; cursor: pointer; font-size: 0.7rem; font-weight: 750; }
 .chart-grid-line { stroke: #d3d0c7; stroke-width: 1; }
 .chart-axis { stroke: var(--ink); stroke-width: 1.5; }
 .chart-history-line,
@@ -946,6 +963,8 @@ button, input, textarea { font: inherit; }
 .progress-table-section { display: grid; gap: 1.5rem 3rem; margin-top: 3.5rem; padding-block: 2.5rem; border-block: 3px double var(--rule); }
 .progress-table-section > div:first-child > p:last-child { max-width: 34rem; margin-bottom: 0; color: var(--muted); font-family: var(--serif); line-height: 1.5; }
 .progress-table-wrap { overflow-x: auto; }
+.progress-table-disclosure { min-width: 0; }
+.progress-table-disclosure summary { width: fit-content; margin-bottom: 1rem; color: var(--teal-dark); cursor: pointer; font-weight: 800; text-decoration: underline; text-underline-offset: 0.25rem; }
 .progress-table { width: 100%; border-collapse: collapse; background: #fdfbf6; font-variant-numeric: tabular-nums; }
 .progress-table caption { padding: 0 0 0.75rem; color: var(--muted); font-size: 0.72rem; text-align: left; }
 .progress-table th,
